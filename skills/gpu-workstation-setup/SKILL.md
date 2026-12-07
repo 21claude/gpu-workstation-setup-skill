@@ -1,23 +1,15 @@
 ---
 name: gpu-workstation-setup
-description: "Plan, check, or configure authorized Windows access to an Ubuntu GPU workstation via Tailscale, OpenSSH, VS Code Remote-SSH, or MobaXterm SFTP. Covers personal Conda directories and a CUDA smoke test. 支持科研 GPU 工作站首次接入、权限核对和个人环境检查。"
+description: 根据 Dell Precision 7920 工作站使用手册，协助已获授权的 Windows 用户配置 Tailscale、SSH、VS Code、Conda、MobaXterm 并验证 GPU 环境。
 ---
 
-# GPU 工作站接入
+# 工作站接入流程
 
-从本文件所在目录解析 `references/` 和 `scripts/`。先确认用户要检查、安装客户端、配置 SSH 别名，还是准备 Linux 个人环境。用户未授权写入时，仅执行无需连接参数的本机只读检查。云端、WSL 或只能聊天的 Agent 应说明其终端所在位置，并给出可在正确设备运行的命令。
+读取本文件旁的 [MANUAL.md](MANUAL.md)，以该手册为操作依据。按章节依次执行，不另建复杂安装框架。
 
-## Windows 本机
-
-1. 阅读[成员手册](references/member.md)。用 Windows PowerShell 5.1 或 PowerShell 7 执行 `scripts/setup-windows.ps1`，汇报 OpenSSH、WinGet、客户端与扩展的检测结果。目标连通性与登录状态标记为待验证。
-2. 用户选定要安装的客户端后，才运行 `-Apply -InstallApps`。各项安装在交互终端确认。登录 Tailscale、管理员授权和 UAC 由本人处理。
-3. 由管理员私下提供主机名或 IPv4、端口、账号与主机公钥指纹。用户确认写入后，用 `-Apply -HostAddress … -LinuxUser … -Alias … -Port …` 配置本机 SSH。生成密钥需要交互输入口令。仅向管理员交付 `.pub`，由本人核对指纹并建立会话。参数、密钥和现有 SSH 配置均留在本机，汇报时只记录状态。
-4. 如需 VS Code 或 MobaXterm，按成员手册检查实际 SSH 和 SFTP 状态。脚本不会执行连接。
-
-## Linux 个人环境
-
-在用户已建立的目标工作站终端中，由本人用普通账号运行 `scripts/setup-linux-user.sh --check --workdir … --mount …`。核对个人目录、挂载、Conda 与 GPU 状态后，按授权使用 `--apply`。使用 `--create-test-env` 前，确认 GPU 分配、CUDA 兼容性及下载权限。CUDA 冒烟和 SFTP 往返均以实际运行结果为准。个人路径与参数示例见[成员手册](references/member.md)。
-
-仅在用户明确要求管理员操作时参考[管理员手册](references/admin.md)。服务、访问规则、公共 Conda 和挂载由管理员在目标机器上检查和维护。现有科研服务器、共享驱动和数据处理任务不属于成员脚本的变更范围。
-
-汇报时分别标记本机工具、Tailscale 授权、SSH、编辑器/SFTP、个人目录与 Conda、CUDA 冒烟为通过、失败或待验证，并给出当前阻塞。
+- 先判断当前终端是 Windows 本机还是远程 Linux；检查已有软件、配置和权限，已完成的步骤跳过。不要把本机命令执行在工作站或云端。
+- 向用户一次性获取必要的授权连接参数（Tailscale 目标地址、SSH 用户及端口、个人目录、数据盘挂载点）；缺少的项目在相应步骤提示。不要索取或记录私钥、密码、令牌。
+- 有本机终端权限且用户授权时，直接运行手册中的适用命令，替换示例参数。安装、写入 SSH 配置、创建环境前说明改动；不覆盖原有配置和密钥。涉及登录、设备审批、主机指纹确认及无法操作的 GUI 时，交给用户完成，再根据结果继续。
+- 工作站已完成基础部署。远程命令只在用户授权的目标会话及个人目录执行；不要修改驱动、公共 Conda、全局网络、磁盘挂载或其他人的数据。无授权的 Agent 给出用户可运行的命令。
+- 实际验证每个阶段；失败则针对当前步骤排查，不重复安装。GPU 测试需先协调使用权限，不自动开启满载显存测试或正式训练。
+- 最终报告分别列出 Tailscale、SSH、VS Code、SFTP、个人 Conda、GPU 的通过/失败/未验证状态，以及待用户操作的事项，不公开实际连接参数或凭据。
