@@ -1,0 +1,25 @@
+# Keep credentials and machine-specific state outside version control.
+.env
+.env.*
+*.local
+*.local.*
+local.env
+local.json
+.ssh/
+*.pem
+*.ppk
+*.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+known_hosts*
+authorized_keys
+hosts.yml
+config.bak.*
+.gpu-workstation-config-*
+*.log
+__pycache__/
+*.pyc
