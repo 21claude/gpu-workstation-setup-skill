@@ -1,14 +1,14 @@
-# Dell Precision 7920 工作站远程连接与使用手册（Agent 执行版 V1.3）
+# Dell Precision 7920 工作站远程连接与使用手册（Agent 执行版 V1.4）
 
-依据内部 V1.2 手册与 2026-12-07 真实接入复盘修订。以 main 同一提交为准。公开版不包含真实 IP、主机名、登录账号、个人目录、指纹、截图或凭据。下文均为示例；不得直接照抄示例地址连接。
+依据内部 V1.2 手册、2026-12-07 真实接入复盘及 2026-12-08 校园网直连和重启故障实测修订。默认仅使用校园网 SSH 直连，无需 Tailscale；不提供校外接入方案。以 main 同一提交为准。公开版不包含真实 IP、主机名、登录账号、个人目录、指纹、截图或凭据。下文均为示例；不得直接照抄示例地址连接。
 
 ## 0. 管理员预配置及强制参数门禁
 
 ### 0.1 管理员准备（每位新成员一次）
 
-此项由管理员执行，不属于成员 Agent 自动操作。确认目标工作站已运行 Tailscale、OpenSSH Server、公共 Anaconda，数据盘已挂载且计划长期使用时确认自动挂载；分配独立普通 Linux 账号（不授 sudo）和专属工作目录，按实际权限配置所有者及 ACL。父目录仅可穿越、不可列出或不可写是允许的。不得转移整块数据盘所有权或递归放开权限。
+此项由管理员执行，不属于成员 Agent 自动操作。确认目标工作站已运行 OpenSSH Server、公共 Anaconda，数据盘已挂载且计划长期使用时确认自动挂载；分配独立普通 Linux 账号（不授 sudo）和专属工作目录，按实际权限配置所有者及 ACL。父目录仅可穿越、不可列出或不可写是允许的。不得转移整块数据盘所有权或递归放开权限。
 
-管理员通过内部渠道邀请成员进入 Tailnet 或共享指定工作站，按访问规则授权 SSH；接收成员独立的 .pub 公钥后追加至对应账号的 authorized_keys，保留已有公钥。主机指纹由管理员在可信终端核对（例如 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub），私下交付。不要分享私钥、管理员密码。多人共用 Unix 账号时目录命名不能提供权限隔离。
+管理员通过内部渠道提供工作站当前校园网地址并授权校内 SSH；接收成员独立的 .pub 公钥后追加至对应账号的 authorized_keys，保留已有公钥。主机指纹由管理员在可信终端核对（例如 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub），私下交付。不要分享私钥、管理员密码。多人共用 Unix 账号时目录命名不能提供权限隔离。
 
 预期输出：已分配账号、个人根目录准确大小写、挂载点、Conda 根路径及授权方式。
 失败怎么办：管理员解决；成员 Agent 不接管公共部署。
@@ -19,7 +19,7 @@
 
 | # | 参数 | 示例（必须替换或由用户明确确认） |
 |---|---|---|
-| 1 | 目标 Tailscale 地址 | workstation.example |
+| 1 | 目标校园网地址 | 192.0.2.10 |
 | 2 | SSH 用户 | member |
 | 3 | SSH 端口 | 22 |
 | 4 | 本地别名 | gpu-workstation |
@@ -41,30 +41,29 @@
 $PSVersionTable.PSVersion
 $ExecutionContext.SessionState.LanguageMode
 Get-ExecutionPolicy -List
-Get-Command ssh,ssh-keygen,sftp,tailscale,code,winget -ErrorAction SilentlyContinue
+Get-Command ssh,ssh-keygen,sftp,code,winget -ErrorAction SilentlyContinue
 ~~~
 
-PATH 缺失不代表软件未装。Tailscale 可检查 C:\Program Files\Tailscale\tailscale.exe；VS Code 检查用户级及系统级安装；MobaXterm 可在 D 盘、便携版目录或注册表卸载信息中，核对快捷方式目标。只检查本次应用，勿遍历磁盘或无关配置。使用 code --list-extensions 核对 ms-vscode-remote.remote-ssh。已存在适用版本不重复安装。
+PATH 缺失不代表软件未装。VS Code 检查用户级及系统级安装；MobaXterm 可在 D 盘、便携版目录或注册表卸载信息中，核对快捷方式目标。只检查本次应用，勿遍历磁盘或无关配置。使用 code --list-extensions 核对 ms-vscode-remote.remote-ssh。已存在适用版本不重复安装。
 
 缺失软件经确认后可用 WinGet（先用 winget search 核对发布者与精确 ID）或官网下载；OpenSSH Client 通过 Windows 可选功能安装；UAC 和许可由本人确认。不要改变系统脚本执行策略或 ACL；受限时采用附录 A 的命令/编辑器方案。
 
-预期输出：本机 shell 位置、语言模式及五项软件（Tailscale、OpenSSH、VS Code、Remote-SSH、MobaXterm）逐项已装/缺失/未验证。
+预期输出：本机 shell 位置、语言模式及四项软件（OpenSSH、VS Code、Remote-SSH、MobaXterm）逐项已装/缺失/未验证。
 失败怎么办：缺 PATH 用已确认全路径；权限拒绝则请用户在允许的本机终端继续或联系管理员，不运行解限脚本。
 
-## 2. Tailscale 与 SSH 远程连接（Windows）
+## 2. 校园网与 SSH 远程连接（Windows）
 
-### 2.1 Tailscale
+### 2.1 校园网直连（唯一默认通道）
 
-若缺失，从 https://tailscale.com/download/windows 安装；任务栏图标 Log in，使用本人账号登录并接受管理员邀请或共享，完成设备审批。已经登录且获授权则跳过。只验证第 0 步确认的目标，不枚举节点寻找替代目标。
+先连接校园网，按学校要求完成网络认证。只使用第 0 步确认的工作站校园网地址。以下 IP 为文档占位符，必须替换：
 
 ~~~powershell
-# 若不在 PATH，替换为已确认的 tailscale.exe 全路径
-tailscale ping workstation.example
-Test-NetConnection workstation.example -Port 22
+Test-NetConnection 192.0.2.10 -Port 22
+Find-NetRoute -RemoteIPAddress 192.0.2.10 | Format-List
 ~~~
 
-预期输出：目标 Tailscale ping 返回 pong（可能直连或中继），且 TcpTestSucceeded : True；TCP 可达不等于 SSH 授权。
-失败怎么办：核对本机登录、目标地址、管理员共享/ACL；仅对指定目标排查。网络仍不通就停止，不换地址测试。
+预期输出：TcpTestSucceeded : True；InterfaceAlias、SourceAddress 和路由指向校园网物理网卡（网线或 Wi-Fi），TCP 可达不等于 SSH 身份已验证。
+失败怎么办：核对工作站是否开机、校园网认证及管理员提供的当前 IP，检查本机选路（见 2.5）。校园网 DHCP 地址可能变化，不扫描网段、不试其他地址、不自动切换其他通道；仍不通由管理员确认网络或 SSH 服务。
 
 ### 2.2 SSH 密钥
 
@@ -81,7 +80,7 @@ ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519_7920"
 
 ### 2.3 SSH 别名与配置保真
 
-先确认实际 OpenSSH/VS Code 使用的配置文件（通常为 %USERPROFILE%\.ssh\config，无 .txt 扩展名）。只读检查是否有同名别名或其他匹配规则。已有正确条目直接复用；冲突先确认，不自动改名。涉及 Include、Match exec、ProxyJump、ProxyCommand 等时先人工审阅；不得经未授权跳板连接，也不要运行可能触发无关命令的配置。
+先确认实际 OpenSSH/VS Code 使用的配置文件（通常为 %USERPROFILE%\.ssh\config，无 .txt 扩展名）。只读检查是否有同名别名或其他匹配规则。已有正确条目直接复用；若旧版条目指向 Tailscale，征得同意后仅修改该目标 HostName 为校园网地址，保留原密钥及别名；冲突先确认，不自动改名。涉及 Include、Match exec、ProxyJump、ProxyCommand 等时先人工审阅；不得经未授权跳板连接，也不要运行可能触发无关命令的配置。
 
 编辑前用 Copy-Item -LiteralPath 备份原文件到唯一名称（留本机）；Get-FileHash 核对备份。用能保留编码的编辑器局部修改，不整体重写、不破坏中文注释（附录 A）。示例条目：
 
@@ -128,10 +127,22 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 gpu-works
 
 ### 2.5 双网卡 / TUN（仅有此需求时）
 
-校园网与热点并存可能把 Tailscale 底层流量送往错误网卡。只诊断，不默认改系统路由。先对授权目标 tailscale ping；若返回 direct 及实际底层 IPv4 端点，可用 Find-NetRoute -RemoteIPAddress（真实端点）核对 Windows 路由、Get-NetIPConfiguration 核对物理网卡。TUN 接管时路由输出不一定代表实际出口。经用户同意，比较小文件 SFTP 前后 Get-NetAdapterStatistics 增量，排除其他流量；虚拟网卡计数不能代替物理出口。
+校园网负责工作站 SSH/SFTP，热点负责外网。先在代理和 TUN 开启的实际使用状态下运行 2.1 的命令并真实 SSH 登录。2026-12-08 实测指定目标 /32 路由经校园网物理网卡，TCP 22 与严格指纹校验 SSH 均通过。不能将一台 Windows 的网卡索引、网关或目标 IP 照搬到其他电脑。
 
-预期输出：SSH 正常；如要求校园网直连，则实际物理网卡流量验证符合需求。
-失败怎么办：直连不是接入必需条件；若分流不符合要求，由管理员/用户按现场网关与端点单独配置并复验，Agent 不擅自改永久路由、代理或防火墙。旧端点和网关可能变化。
+如果路由走错，先用 Get-NetIPConfiguration、Get-NetAdapter 和 Find-NetRoute 只读确认网卡、校园网网关与目标地址。仅在用户明确授权且需要修复时，由管理员在管理员权限 Windows PowerShell 采用以下模板添加目标 /32 路由；已有正确路由不重复添加：
+
+~~~powershell
+# 以下变量须由管理员按本机实际参数设置，不能用示例或猜测
+# $Target = 已确认的工作站校园网IPv4
+# $Gateway = 本机校园网网关
+# $IfIndex = 本机校园网网卡索引
+route.exe -p add $Target mask 255.255.255.255 $Gateway metric 1 if $IfIndex
+~~~
+
+添加前检查是否已有冲突路由；不要改默认路由，不关闭代理/TUN 或修改其他网络策略。验证 Find-NetRoute、Test-NetConnection、SSH；如需证明实际传输出口，经同意比较一次小文件 SFTP 前后的物理网卡计数（Get-NetAdapterStatistics），排除并行流量。IP、网关、网卡索引变化时须重新核验。
+
+预期输出：代理/TUN 开启时，TCP 22 和 SSH 均通过，路由指向校园网；若测传输，实际物理出口符合预期。
+失败怎么办：停止本次自动配置，由用户/管理员处理选路或校园网权限；不要绕过学校网络政策或擅自修改全局路由。
 
 ## 3. VS Code 远程开发及远端只读核验
 
@@ -156,7 +167,7 @@ nvidia-smi
 Conda 路径须替换为实际 C。确认真实路径在指定挂载的个人根下，挂载 TARGET 与 M 的真实路径一致；不能使用系统根分区兜底。父目录不可写或只能穿越是正常的。不得新建同名不同大小写个人根。附录 C 有详细诊断顺序。
 
 预期输出：账号/系统与目标一致，MOUNT_OK、PERSONAL_DIR_OK、挂载匹配，Conda 可执行、GPU 状态可见。
-失败怎么办：个人目录路径/大小写、挂载、ACL 逐项确认；不存在或不匹配找管理员，不改根目录权限，不重装公共软件。GPU 不可见先报告。
+失败怎么办：若 mountpoint 未通过，立即停止上传、mkdir、Conda 环境创建和训练；优先请管理员恢复数据盘挂载（附录 D），不得创建系统盘替代目录。个人目录路径/大小写、挂载、ACL 逐项确认；不存在或不匹配找管理员，不改根目录权限，不重装公共软件。GPU 不可见先报告。
 
 ### 3.2 安装并连接 VS Code
 
@@ -239,11 +250,11 @@ PY
 
 ### 5.1 GUI 会话（默认且唯一支持的配置方式）
 
-从 https://mobaxterm.mobatek.net/download.html 按需安装。先检查已有对应会话，正确则复用。打开 Session → SSH：
+从 https://mobaxterm.mobatek.net/download.html 按需安装。先检查已有对应会话，正确则复用。已有旧版会话仅通过 Edit session 将 Remote host 更新为校园网地址，保留私钥并核验新地址的主机指纹。新建时打开 Session → SSH：
 
 | 字段 | 设置 |
 |---|---|
-| Remote host / Username / Port | 第 0 步授权参数 |
+| Remote host / Username / Port | 第 0 步授权校园网地址、账号及端口 |
 | Advanced SSH settings → Use private key | 本人选定私钥文件（不是 .pub） |
 | SSH-browser type | SFTP protocol |
 | X11-Forwarding / Compression | 默认关闭 |
@@ -278,7 +289,7 @@ PY
 
 | 环节 | 通过条件 |
 |---|---|
-| Tailscale | 授权目标可达，TCP 端口通过 |
+| 校园网直连 | 指定校园网地址 TCP 端口通过，路由及 SSH 验证 |
 | SSH | 指纹核验、别名有效配置、真实登录 |
 | VS Code | 实际远程窗口和个人目录 |
 | SFTP | 小文件往返一致，MobaXterm 会话及个人目录状态另记 |
@@ -294,15 +305,15 @@ load_same_revision(main, SKILL, MANUAL)
 if missing_confirmed_parameters_or_authorization: ask_missing_and_stop
 check_local_tools_read_only()
 install_only_missing_after_approval()
-ensure_tailscale_access()           # 人工节点 1: 登录/接受邀请
+ensure_campus_network_access()      # 需要时由本人完成校园网认证
 verify_only_target()
 prepare_key_and_config_preserving_existing()
-confirm_admin_key_and_host_trust()  # 人工节点 2: 公钥授权/指纹
+confirm_admin_key_and_host_trust()  # 人工节点: 公钥授权/指纹
 verify_ssh_and_personal_mount()
 open_vscode_personal_directory()
 reuse_or_prepare_personal_conda()
 gpu_smoke_after_permission()
-configure_mobaxterm_gui()           # 人工节点 3: 图形界面及重连
+configure_mobaxterm_gui()           # 人工节点: 图形界面及重连
 verify_sftp_roundtrip()
 report_six_statuses_with_redacted_evidence()
 ~~~
@@ -339,6 +350,30 @@ realpath -e -- "$W"
 
 个人目录应由管理员分配，具备有效访问及写入权限；父目录仅 --x 是正常设计，不能要求根目录可写。目录不存在、大小写不一致、挂载不符或权限不足时交管理员，不创建替代个人根、不 chmod/chown 公共盘、不落到系统盘。
 
+## 附录 D · 重启后数据盘未挂载（仅管理员）
+
+2026-12-08 工作站重启后 SSH 可登录，但 VS Code 提示工作目录不存在。排查发现数据盘仍被识别，/etc/fstab 无数据盘条目；手动恢复后原个人目录可见，补充 UUID 永久挂载条目，findmnt --verify --verbose 无错误或警告。成员 Agent 只报告，不执行下列管理操作。
+
+管理员先用 lsblk -o NAME,SIZE,FSTYPE,UUID,MOUNTPOINTS、findmnt、df -hT 和 cat /etc/fstab 核对磁盘身份、UUID、文件系统和目标。确认目标目录未挂载、无被遮蔽的重要文件、无运行任务冲突后，必要时按正确 UUID 手动恢复挂载。不得格式化、不创建个人目录来掩盖挂载故障。
+
+备份 /etc/fstab，检查不存在重复 UUID 或目标条目，再由管理员编辑（以下仅为格式模板，替换实际 UUID 和挂载点）：
+
+~~~fstab
+UUID=<DATA_UUID> /mnt/research ext4 defaults,nofail 0 2
+~~~
+
+~~~bash
+sudo systemctl daemon-reload
+sudo findmnt --verify --verbose
+# 验证无误后仅挂载指定数据盘（已挂载则无需重复）
+sudo mount /mnt/research
+findmnt --mountpoint /mnt/research
+df -hT /mnt/research
+~~~
+
+预期输出：fstab 校验无错误或警告，正确文件系统按预期挂载为读写，个人目录存在。nofail 避免数据盘故障阻塞开机，并不保证数据盘一定可用；成员每次写入/训练前仍需核验挂载。实际重启验证需管理员协调停机，不自动重启。
+失败怎么办：保留备份，停止数据盘写入，管理员检查挂载错误及设备状态；禁止强制卸载正在使用的磁盘或执行格式化。
+
 ## 验证范围
 
-真实接入复盘报告六项通过，但客户端部分软件已安装，原始过程存在越界探索及编码/权限问题。V1.3 将问题转为流程规则，尚未在全新 Windows 或所有 Agent 上重新执行。MobaXterm SSH 左侧自动目录跟随仍需逐版本验证。内部复盘和图文手册不公开。
+真实接入复盘报告六项通过，但客户端部分软件已安装，原始过程存在越界探索及编码/权限问题。V1.3 将问题转为流程规则。V1.4 已实测校园网直连（代理及 TUN 开启）、SSH 严格身份校验、VS Code 已连接，以及数据盘手动恢复和 fstab 校验。新版本完整接入、MobaXterm 校园网重连、长期 DHCP 稳定性及再次重启挂载仍待验证。MobaXterm SSH 左侧自动目录跟随仍需逐版本验证。内部复盘和图文手册不公开。
