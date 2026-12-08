@@ -1,6 +1,14 @@
-# Dell Precision 7920 工作站远程连接与使用手册（Agent 执行版 V1.4）
+# Dell Precision 7920 工作站远程连接与使用手册（Agent 执行版 V1.5）
 
-依据内部 V1.2 手册、2026-12-07 真实接入复盘及 2026-12-08 校园网直连和重启故障实测修订。默认仅使用校园网 SSH 直连，无需 Tailscale；不提供校外接入方案。以 main 同一提交为准。公开版不包含真实 IP、主机名、登录账号、个人目录、指纹、截图或凭据。下文均为示例；不得直接照抄示例地址连接。
+依据内部 V1.2 手册、2026-12-07 真实接入复盘及 2026-12-08 校园网直连和重启故障实测修订。V1.5 面向从未接入的 Windows 用户，补全首次安装、授权、配置及可复验命令。默认仅使用校园网 SSH 直连，无需 Tailscale；不提供校外接入方案。以 main 同一提交为准。公开版不包含真实 IP、主机名、登录账号、个人目录、指纹、截图或凭据。下文均为示例；不得直接照抄示例地址连接。
+
+## 执行约定
+
+- 本地 Windows 命令只在 PowerShell（PS C:\...>）执行；Linux 命令只在已通过身份验证的目标 SSH 会话执行。不要混贴两个 shell 的命令。
+- 示例地址 192.0.2.10 是保留文档地址；member、gpu-workstation、/mnt/research/MemberA 均为占位示例，执行前必须替换。端口也用确认值，不默认假定 22。示例路径和别名无空格；含特殊字符时必须正确引用，无法安全引用则停止。
+- 默认执行者为本地 Agent。先一次性汇总所有缺项、常规操作授权和预期人工节点；获授权后逐阶段推进，检查实际输出和退出码（PowerShell 原生命令用 $LASTEXITCODE，Linux 用退出状态）。不可整篇复制执行。
+- 依赖失败则停止该分支；彼此独立的已授权本地安装可继续，但远端写入必须通过 SSH 和挂载门禁。保留阶段结果，不保存秘密；续跑先重查依赖，已通过步骤跳过。
+- 不安装 Tailscale、Windows SSH Server、本机 CUDA/Conda，不改防火墙、执行策略、公共组件或全局网络。
 
 ## 0. 管理员预配置及强制参数门禁
 
@@ -8,7 +16,7 @@
 
 此项由管理员执行，不属于成员 Agent 自动操作。确认目标工作站已运行 OpenSSH Server、公共 Anaconda，数据盘已挂载且计划长期使用时确认自动挂载；分配独立普通 Linux 账号（不授 sudo）和专属工作目录，按实际权限配置所有者及 ACL。父目录仅可穿越、不可列出或不可写是允许的。不得转移整块数据盘所有权或递归放开权限。
 
-管理员通过内部渠道提供工作站当前校园网地址并授权校内 SSH；接收成员独立的 .pub 公钥后追加至对应账号的 authorized_keys，保留已有公钥。主机指纹由管理员在可信终端核对（例如 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub），私下交付。不要分享私钥、管理员密码。多人共用 Unix 账号时目录命名不能提供权限隔离。
+管理员通过内部渠道提供工作站当前校园网地址并授权校内 SSH；核验 SSH 服务开机自启、账号可登录、SFTP 子系统可用、个人目录在正确数据盘且可写、公共 Conda 可由成员读取执行、公共软件源与 GPU 许可。接收成员独立的 .pub 公钥后追加至对应账号的 authorized_keys，保留已有公钥。主机指纹由管理员在可信终端核对（例如 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub），私下交付。不要分享私钥、管理员密码。多人共用 Unix 账号时目录命名不能提供权限隔离。
 
 预期输出：已分配账号、个人根目录准确大小写、挂载点、Conda 根路径及授权方式。
 失败怎么办：管理员解决；成员 Agent 不接管公共部署。
@@ -27,6 +35,23 @@
 | 6 | 数据盘挂载点 + 公共 Conda 根路径 | /mnt/research + /opt/anaconda3 |
 
 另确认访问授权；首次建立信任前必须从管理员取得 SSH 主机公钥算法和指纹。可以先收集已有信息，不要求用户重复。任何缺项立即提问并停止；不遍历节点，不扫描网段，不试其他地址。旧别名或显示名称可能与机器用途不一致，以授权目标地址和可信指纹为准。
+
+建议管理员发给每位成员以下内部参数卡，一次性收齐（禁止把卡上传公开仓库）：
+
+~~~text
+校园网地址（IPv4）：
+SSH 用户名：
+SSH 端口：
+SSH 别名（建议 gpu-workstation，用户确认）：
+个人目录绝对路径（已创建）：
+数据盘挂载点：
+公共 Conda 根路径：
+可信 SSH 主机公钥算法及 SHA256 指纹：
+访问已授权（是/否）：
+GPU 冒烟许可与设备（允许/暂不允许）：
+~~~
+
+第 1–6 组及授权是硬门禁；可信指纹须在连接前确认。GPU 许可未给不阻止非 GPU 阶段，冒烟标为待授权。先由用户统一确认常规软件安装、目标 SSH 配置及个人目录内验收写入的范围；不每条命令重复确认，不自动代为同意第三方许可。
 
 预期输出：六组参数全部确认、目标授权明确；主机指纹在 SSH 连接前取得。
 失败怎么办：只询问缺项。不得猜测目标、目录大小写或借用其他人的目录。
@@ -51,6 +76,47 @@ PATH 缺失不代表软件未装。VS Code 检查用户级及系统级安装；M
 预期输出：本机 shell 位置、语言模式及四项软件（OpenSSH、VS Code、Remote-SSH、MobaXterm）逐项已装/缺失/未验证。
 失败怎么办：缺 PATH 用已确认全路径；权限拒绝则请用户在允许的本机终端继续或联系管理员，不运行解限脚本。
 
+### 1.1 全新 Windows 缺失软件安装清单
+
+先检查以下程序，不按版本号盲目升级；仅执行缺失项。WinGet 不存在时不用为了本任务强装包管理器，改用官方安装器。软件许可或 UAC 出现时由用户确认；不使用 --accept-package-agreements 默认替用户同意。
+
+**OpenSSH Client（不是 Server）**
+
+Windows 自带可选功能。先检查 Get-Command ssh,ssh-keygen,sftp；也检查 %WINDIR%\System32\OpenSSH。缺失时由本人在管理员 PowerShell 运行（仅此项需要时提权）：
+
+~~~powershell
+Get-WindowsCapability -Online -Name OpenSSH.Client*
+Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0
+~~~
+
+只在状态 NotPresent 时执行安装；若 Windows Update/组织策略阻止，打开设置 → 可选功能 → 添加 OpenSSH 客户端，仍失败联系管理员。重新打开普通 PowerShell 检查 ssh -V、Get-Command ssh-keygen,sftp。不要装 Windows SSH Server。参考 https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse 。
+
+**VS Code 与 Remote-SSH、MobaXterm**
+
+WinGet 可用且用户同意安装时，先用 show 检查包 ID、发布者及安装来源；分别只安装缺失项：
+
+~~~powershell
+winget show --id Microsoft.VisualStudioCode --exact --source winget
+winget install --id Microsoft.VisualStudioCode --exact --source winget
+winget show --id Mobatek.MobaXterm --exact --source winget
+winget install --id Mobatek.MobaXterm --exact --source winget
+~~~
+
+安装器失败、网络超时、源不可用时，使用官方 https://code.visualstudio.com/download 与 https://mobaxterm.mobatek.net/download.html （MobaXterm 可选 Personal Portable 版，无须强制系统安装）。核验下载来源及发布者，不用来历不明的安装包。安装后打开新 PowerShell；若 Agent 进程 PATH 未刷新，使用已核实的程序绝对路径，例如 VS Code 用户级 %LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd。不要重复安装。
+
+~~~powershell
+code --version
+code --list-extensions
+# 仅缺少 ms-vscode-remote.remote-ssh 时执行
+code --install-extension ms-vscode-remote.remote-ssh
+code --list-extensions
+~~~
+
+MobaXterm 用实际启动及 About 版本验证，不能因未加入 PATH 判定未安装。所有软件按已安装/已验证/失败分别记录。VS Code 扩展和 Server 下载需网络；不自动调整学校网络限制。
+
+预期输出：OpenSSH 三个命令可用、VS Code CLI 可用、Remote-SSH 已列出、MobaXterm 可启动；缺失项安装退出码正常且实际可运行。
+失败怎么办：检查当前 shell/PATH、官方安装器/UAC；独立组件可先完成。仍失败记录具体阻塞，不用执行策略绕过。
+
 ## 2. 校园网与 SSH 远程连接（Windows）
 
 ### 2.1 校园网直连（唯一默认通道）
@@ -67,13 +133,17 @@ Find-NetRoute -RemoteIPAddress 192.0.2.10 | Format-List
 
 ### 2.2 SSH 密钥
 
-仅检查用户选定的密钥路径是否存在。两份都存在则经用户确认复用；仅有一份则停止核对。新建时生成独立 ED25519 密钥，建议口令保护，必要时由用户处理 ssh-agent。不要覆盖既有密钥。以下为新建示例：
+首次使用时建议专用密钥路径 %USERPROFILE%\\.ssh\\id_ed25519_7920（实际路径中用单个反斜杠）；不要求用户已有密钥。仅检查用户选定的密钥路径是否存在。两份都存在则经用户确认复用；仅有一份则停止核对。新建时生成独立 ED25519 密钥，建议口令保护，必要时由用户处理 ssh-agent。不要覆盖既有密钥。以下为新建示例：
 
 ~~~powershell
-ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519_7920"
+$SshDir = Join-Path $env:USERPROFILE '.ssh'
+if (-not (Test-Path -LiteralPath $SshDir)) { New-Item -ItemType Directory -Path $SshDir | Out-Null }
+$Key = Join-Path $SshDir 'id_ed25519_7920'
+# 仅在私钥及 .pub 都不存在且已确认新建时执行
+ssh-keygen -t ed25519 -f $Key
 ~~~
 
-仅将 .pub 公钥交管理员授权，不读取、复制或上传私钥。已授权则跳过。
+仅将 .pub 公钥交管理员授权（Get-Content -LiteralPath "$Key.pub"；让用户通过内部渠道发给管理员），不读取、复制或上传私钥。已授权则跳过。首次等待管理员时可以继续完成已授权的本机独立配置，但不反复尝试 SSH。
 
 预期输出：公私钥文件均存在，管理员确认公钥已加入目标账号（最终以 SSH 登录为准）。
 失败怎么办：密钥冲突、口令交互或权限异常交给用户；不要把口令写入配置。
@@ -82,11 +152,11 @@ ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\id_ed25519_7920"
 
 先确认实际 OpenSSH/VS Code 使用的配置文件（通常为 %USERPROFILE%\.ssh\config，无 .txt 扩展名）。只读检查是否有同名别名或其他匹配规则。已有正确条目直接复用；若旧版条目指向 Tailscale，征得同意后仅修改该目标 HostName 为校园网地址，保留原密钥及别名；冲突先确认，不自动改名。涉及 Include、Match exec、ProxyJump、ProxyCommand 等时先人工审阅；不得经未授权跳板连接，也不要运行可能触发无关命令的配置。
 
-编辑前用 Copy-Item -LiteralPath 备份原文件到唯一名称（留本机）；Get-FileHash 核对备份。用能保留编码的编辑器局部修改，不整体重写、不破坏中文注释（附录 A）。示例条目：
+若 config 不存在，先确认 .ssh 已创建，用编辑器新建 UTF-8 无 BOM 配置，或仅在确认整个新文件为 ASCII 字符时使用 Set-Content -Encoding Ascii 创建新文件（绝不对已有文件整体重写）。已有 config 编辑前用 Copy-Item -LiteralPath 备份到唯一名称（留本机）；Get-FileHash 核对备份。用能保留编码的编辑器局部修改，不整体重写、不破坏中文注释（附录 A）。示例条目：
 
 ~~~sshconfig
 Host gpu-workstation
-    HostName workstation.example
+    HostName 192.0.2.10
     User member
     Port 22
     IdentityFile ~/.ssh/id_ed25519_7920
@@ -108,21 +178,21 @@ ssh -G gpu-workstation
 已有 known_hosts 时也要核对，不因没有确认提示而跳过。默认端口示例：
 
 ~~~powershell
-ssh-keygen -F workstation.example -l
+ssh-keygen -F 192.0.2.10 -l
 # 非 22 端口用实际地址和端口：
-ssh-keygen -F '[workstation.example]:2222' -l
+ssh-keygen -F '[192.0.2.10]:2222' -l
 ~~~
 
-若未找到记录，首次交互连接时由本人将显示的算法/指纹与管理员可信渠道提供的值比对，再接受；已有记录也要比对对应算法。地址别名、HostKeyAlias、自定义 known_hosts 的情况先确认实际查询键和文件。指纹不一致、主机密钥变化或无法核实，停止联系管理员，不删除记录或关闭校验。
+若未找到记录，先实际运行 ssh -o StrictHostKeyChecking=ask gpu-workstation（仅在确认目标和可信指纹后；交互窗口由本人操作）。首次交互连接时由本人将显示的算法/指纹与管理员可信渠道提供的值比对，再接受；已有记录也要比对对应算法。地址别名、HostKeyAlias、自定义 known_hosts 的情况先确认实际查询键和文件。指纹不一致、主机密钥变化或无法核实，停止联系管理员，不删除记录或关闭校验。
 
-完成授权和信任后：
+完成授权和信任后（加密私钥如未加载 ssh-agent，BatchMode 可能失败；由本人解锁密钥或用交互登录验证，不擅自去掉口令）：
 
 ~~~powershell
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 gpu-workstation hostname
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 gpu-workstation whoami
 ~~~
 
-预期输出：登录成功，hostname 是目标返回的主机名（可不同于设备用途），whoami 是授权账号；主机指纹已核实。
+预期输出：登录成功，hostname 是目标返回的主机名（可不同于设备用途），whoami 是授权账号；主机指纹已核实。BatchMode 未通过但实际交互登录成功时，如实记录需要口令，不标记无人值守通过。
 失败怎么办：Permission denied 检查选定密钥、公钥授权或密钥口令/agent；Connection timed out 回到 2.1；密钥变化找管理员。必要时仅对目标一次 ssh -v，日志不得包含真实参数/凭据。不要尝试其他服务器或弱化加密。
 
 ### 2.5 双网卡 / TUN（仅有此需求时）
@@ -183,7 +253,7 @@ code --install-extension ms-vscode-remote.remote-ssh
 code --remote ssh-remote+gpu-workstation /mnt/research/MemberA
 ~~~
 
-或 Ctrl+Shift+P → Remote-SSH: Connect to Host → 别名 → Linux → 文件 → 打开文件夹 → 个人工作目录。首次部署 VS Code Server 可能下载、解压；先观察进度和 Remote-SSH 输出，不因转圈或 .staging 中间目录就重装。原测试等待约数分钟；实际时间取决于网络。
+或 Ctrl+Shift+P → Remote-SSH: Connect to Host → 别名 → Linux → 文件 → 打开文件夹 → 个人工作目录。首次部署 VS Code Server 可能下载、解压；若远端网络无法下载而本机可访问官方源，经用户同意可在本机 VS Code Settings 设置 remote.SSH.localServerDownload 为 always，让 Remote-SSH 本地下载后传输（参考 https://code.visualstudio.com/docs/remote/ssh）；不改其他工作站配置或安装未知二进制。先观察进度和 Remote-SSH 输出，不因转圈或 .staging 中间目录就重装。原测试等待约数分钟；实际时间取决于网络。
 
 在 VS Code 远程终端执行 pwd、whoami；可辅助检查 pgrep -af vscode-server（只观察自身相关进程，不输出他人命令行）。
 
@@ -205,10 +275,11 @@ conda --version
 conda env list
 ~~~
 
-检查 datasets/envs/pkgs/Research/pip_cache 已有路径：若为符号链接、非目录或指向别处，停止核对；若存在且可写则复用。确认挂载与个人根后，仅创建个人子目录：
+先重新执行 3.1 的挂载、目录和账号检查，全部通过才执行本节；任何命令失败立即停，不在未挂载目录继续写入。检查 datasets/envs/pkgs/Research/pip_cache 已有路径：若为符号链接、非目录或指向别处，停止核对；若存在且可写则复用。确认挂载与个人根后，仅创建个人子目录：
 
 ~~~bash
 mkdir -p -- "$W"/{datasets,envs,pkgs,Research,pip_cache}
+export CONDA_ENVS_PATH="$W/envs"
 export CONDA_PKGS_DIRS="$W/pkgs"
 export PIP_CACHE_DIR="$W/pip_cache"
 ~~~
@@ -222,7 +293,7 @@ python -m pip install torch==2.7.1 torchvision==0.22.1 \
   --index-url https://download.pytorch.org/whl/cu128
 ~~~
 
-若环境已存在但不匹配，不覆盖，征得同意后选新环境名。公共 Conda 已换源时复用；普通 pip 依赖可按需使用 https://pypi.tuna.tsinghua.edu.cn/simple，PyTorch GPU wheel 保留官方 CUDA 索引。不要禁用缓存或因慢而盲目中断。共享账号不修改共同 .condarc；按绝对环境路径操作，不把环境安装到系统盘。
+创建前确认公共 Conda 配置的软件源可用、个人目录及缓存可写且磁盘空间足够；许可弹窗或服务条款由本人处理。不需要本地 Windows 安装 Conda。conda create 或 activate 失败则绝不继续 pip install；安装前用 command -v python 和 python -m pip --version 确认均来自目标环境，禁止装到 base。已存在且版本适配的环境仅核验依赖和 CUDA，不重复下载。若环境已存在但不匹配，不覆盖，征得同意后选新环境名。公共 Conda 已换源时复用；普通 pip 依赖可按需使用 https://pypi.tuna.tsinghua.edu.cn/simple，PyTorch GPU wheel 保留官方 CUDA 索引。不要禁用缓存或因慢而盲目中断。共享账号不修改共同 .condarc；按绝对环境路径操作，不把环境安装到系统盘。新开终端时重新设置 W/C、source conda.sh、导出缓存变量及 conda activate "$W/envs/gpu_test"；独立账号可经确认只设置本人 envs_dirs/pkgs_dirs，默认不改其他配置。
 
 预期输出：conda --version 有输出、目标环境位于个人目录，激活后 Python 路径正确，所需包可导入。
 失败怎么办：确认路径、空间、网络、许可、依赖；只处理该个人环境，不动公共 Conda 或系统 CUDA。
@@ -277,6 +348,40 @@ PY
 ### 5.3 文件往返验收
 
 在个人目录下创建唯一新文件名的临时小文件，不覆盖任何已有数据。可用 Windows OpenSSH sftp -b（批处理文件只含本次 put/get/ls/rm 指令）或 MobaXterm GUI。先确认远端文件名不存在；上传、下载、比较源/下载 SHA256（Windows Get-FileHash），确认一致后仅清理本次创建的临时文件。使用目标别名及已核实的主机信任；失败时保留必要状态供用户处理。
+
+下面为可执行的 OpenSSH SFTP 验收示例（Windows PowerShell，非 Linux）。先替换别名和个人目录，并再次核验 3.1 挂载；示例限定路径无引号、换行等特殊字符。只执行在已授权范围内。使用本次唯一随机目录，由远端 mktemp 创建，避免覆盖现有文件。
+
+~~~powershell
+$Alias = 'gpu-workstation'
+$W = '/mnt/research/MemberA'
+$M = '/mnt/research'
+# 仅限已核验的普通路径字符；其他路径由 Agent 正确转义或交由 GUI
+$RemoteDir = ssh -o StrictHostKeyChecking=yes $Alias "mountpoint -q '$M' && test -d '$W' && test -w '$W' && mktemp -d '$W/.onboarding-XXXXXX'"
+# 此处先检查 $LASTEXITCODE 为 0 且 $RemoteDir 恰为 W 下新建的唯一目录，失败停止
+~~~
+
+已确认 RemoteDir 后，选择 Windows 临时目录，创建一次性本地目录（不存在才创建），再生成仅含 ASCII 命令的批处理文件；源文件内容无个人信息。下列命令分步执行，每次检查退出码：
+
+~~~powershell
+$Local = Join-Path $env:TEMP ("gpu-onboarding-" + (Get-Random))
+New-Item -ItemType Directory -Path $Local -ErrorAction Stop | Out-Null
+Push-Location -LiteralPath $Local
+Set-Content -LiteralPath 'probe.txt' -Value 'GPU_WORKSTATION_SFTP_TEST' -Encoding Ascii
+@("cd `"$RemoteDir`"",'put probe.txt','ls -l probe.txt','get probe.txt received.txt') | Set-Content -LiteralPath 'sftp-test.txt' -Encoding Ascii
+sftp -o StrictHostKeyChecking=yes -b sftp-test.txt $Alias
+# 检查退出码，且 received.txt 存在后再比较哈希
+(Get-FileHash -LiteralPath 'probe.txt').Hash -eq (Get-FileHash -LiteralPath 'received.txt').Hash
+~~~
+
+仅在哈希 True 后清理远端本次创建的 probe.txt 及空目录（先再次确认路径/挂载，不用 rm -rf；以下仍为同一 PowerShell 会话）：
+
+~~~powershell
+@("rm `"$RemoteDir/probe.txt`"","rmdir `"$RemoteDir`"") | Set-Content -LiteralPath 'sftp-clean.txt' -Encoding Ascii
+sftp -o StrictHostKeyChecking=yes -b sftp-clean.txt $Alias
+Pop-Location
+~~~
+
+清理退出码须为 0；本地只删本次生成的已知文件及空目录，失败保留状态。不假定加密密钥能批处理：若口令/ssh-agent 使 batch 失败，使用已认证的 MobaXterm GUI 或交互式 sftp 做同样往返。禁止为通过测试删除口令。上述临时文件使用 ASCII 是有意的新建测试文件，不用于重写已有配置。
 
 预期输出：上传可见，下载 SHA256 一致，临时文件清理成功。
 失败怎么办：确认个人目录可写、连接和协议；不得把失败文件转存到公共根目录。OpenSSH 往返成功不等于 MobaXterm GUI 已验收；两者分别记录。
@@ -374,6 +479,29 @@ df -hT /mnt/research
 预期输出：fstab 校验无错误或警告，正确文件系统按预期挂载为读写，个人目录存在。nofail 避免数据盘故障阻塞开机，并不保证数据盘一定可用；成员每次写入/训练前仍需核验挂载。实际重启验证需管理员协调停机，不自动重启。
 失败怎么办：保留备份，停止数据盘写入，管理员检查挂载错误及设备状态；禁止强制卸载正在使用的磁盘或执行格式化。
 
+## 附录 E · 全新 Windows 冷启动验收矩阵
+
+以下是 V1.5 发布前的文档走查和下一次实际验收用例，不是已经在新电脑实测的声明。逐项记录通过/失败/未验证：
+
+| 场景 | 必须达到的结果 |
+|---|---|
+| 没有本地 Skill / Node.js / Git | 直接读取同版两份文档即可开始 |
+| 参数未提供 | 一次性询问缺项，零目标探测、零安装 |
+| 未装 OpenSSH Client | 安装客户端或明确报 UAC/策略阻塞，不安装 Server |
+| 无 WinGet、VS Code、MobaXterm | 官方安装器降级；核验程序和扩展，PATH 未刷新不重装 |
+| .ssh 和 config 均不存在 | 安全新建目录与专用密钥/配置，无覆盖 |
+| 既有 SSH 配置、别名冲突或主机指纹不符 | 保留原配置，冲突和指纹不符停止，不信任新主机 |
+| 第一次公钥尚未授权 | 交付 .pub 后等待授权，允许独立本地步骤继续，不猜密码 |
+| 校园网直连 / 代理与 TUN | 仅验证授权地址、路由及真实 SSH；不自动改全局网络 |
+| 数据盘未挂载 / 路径不存在 | 阻止个人目录创建、SFTP 上传、Conda 安装及训练 |
+| 空个人目录、无 Conda 环境 | 创建指定子目录、环境和缓存位于数据盘，成功后才装依赖 |
+| 首次 VS Code Server 下载失败 | 定位实际日志，可经同意本地下载传输；不重装公共组件 |
+| MobaXterm 未配置或跟随失败 | GUI 完成并验证实际个人目录；不改 INI、不宣称自动同步 |
+| SFTP 上传、下载或哈希失败 | 保留失败证据，不删非本次文件，不报告通过 |
+| GPU 未获许可 / 冒烟失败 | 其他阶段可完成，GPU 标为未验证/失败，不改驱动 |
+| 中断后再次执行 | 不覆盖密钥、不重复安装、不重复创建环境或目录 |
+| 完整六项验收 | 每项有实际证据；任何缺项不得宣称全通过 |
+
 ## 验证范围
 
-真实接入复盘报告六项通过，但客户端部分软件已安装，原始过程存在越界探索及编码/权限问题。V1.3 将问题转为流程规则。V1.4 已实测校园网直连（代理及 TUN 开启）、SSH 严格身份校验、VS Code 已连接，以及数据盘手动恢复和 fstab 校验。新版本完整接入、MobaXterm 校园网重连、长期 DHCP 稳定性及再次重启挂载仍待验证。MobaXterm SSH 左侧自动目录跟随仍需逐版本验证。内部复盘和图文手册不公开。
+真实接入复盘报告六项通过，但客户端部分软件已安装，原始过程存在越界探索及编码/权限问题。V1.3 将问题转为流程规则。V1.4 已实测校园网直连（代理及 TUN 开启）、SSH 严格身份校验、VS Code 已连接，以及数据盘手动恢复和 fstab 校验。V1.5 为基于真实接入与冷启动矩阵的文档改进，未在空白 Windows 上实机执行。新版本完整接入、MobaXterm 校园网重连、长期 DHCP 稳定性及再次重启挂载仍待验证。MobaXterm SSH 左侧自动目录跟随仍需逐版本验证。内部复盘和图文手册不公开。
