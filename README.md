@@ -1,44 +1,45 @@
-# Dell Precision 7920 工作站远程连接与使用指南
+# Dell Precision 7920 工作站远程接入
 
-**V1.5 · 文档驱动版 · 2026-12-08**
+**V1.6 · Agent 优先 · 2026-12-11**
 
-把课题组内部 V1.2 手册与一次真实 Agent 接入复盘整理为可由本地 Agent 逐步执行的流程。不是通用服务器部署框架，不依赖额外脚本。原有工作站已部署，成员只负责接入和个人环境。
+面向已经部署并获授权的 Ubuntu GPU 工作站。管理员一次开户，成员复制专属提示词，由具备本机终端能力的 Codex、Gemini CLI、DeepSeek Harness 等 Agent 配置原生 SSH；VS Code、MobaXterm、Conda 环境和 CUDA 测试按需进行。无需安装 Skill、Node.js 或 Git 才能连接。
 
-## 如何使用（首次接入，无需先安装 Skill）
+## 管理员：每位成员一次
 
-最低前提：一台接入校园网的 Windows 10/11 电脑、已能使用本地终端的 Agent、管理员授权的工作站。Windows 客户端可完全未安装 SSH、VS Code 或 MobaXterm；不要求本地 Python、Conda、CUDA、Git 或 Node.js。只会聊天的 Agent 不能代替本地执行。
+阅读 [管理员手册](admin/README.md)，在私有本地副本中配置站点参数，审核并部署 [开户脚本](admin/create_member.sh)。不要直接运行未配置的公开模板。脚本要求已经正确挂载的数据盘、独立成员绑定挂载及公共 Conda。
 
-先联系管理员领取第 0 步参数卡（可一次性复制给 Agent），再向本地 Agent 发送：
+```bash
+sudo bash create_member.sh member01 --check
+sudo bash create_member.sh member01
+sudo bash create_member.sh member01 --prompt
+```
 
-> 请读取 https://github.com/21claude/gpu-workstation-setup-skill 的 main 分支最新版 skills/gpu-workstation-setup/SKILL.md 和 MANUAL.md，按最新版手册配置 Dell Precision 7920；如果尚未安装 Skill，直接读取并执行文档，不需要先装 Node.js 或 Skill 管理器。先执行第 0 步参数确认，缺项就问我，不允许扫描其他设备或登录其他服务器。已完成的步骤跳过，按每步预期输出自检，必要的人工操作集中提醒我。最后给出六项验收结果。不要修改公共组件或系统安全策略。
+依次为预检、开户、重新生成已有成员提示词。开户时管理员交互设置唯一初始密码；将提示词和初始密码通过可信私下渠道分别提供给成员。不要把内部 IP、指纹、真实账号或凭据提交到仓库。
 
-Codex、Claude Code、Gemini CLI、DeepSeek Harness、WorkBuddy 等有本地终端的 Agent 均可按文档操作，不要求原生 Skill 支持。没有本机终端的 Agent 只能指导操作。原生 Skill 使用者可按各自客户端导入整个技能目录；旧版应先备份并禁用，不混用。
+## 新成员：首次接入
 
-### 可选：一键安装 Skill（不是一键接入）
+接入校园网，打开可以执行本机 Windows 命令的 Agent，粘贴管理员生成的完整提示词。确认密钥保护方式，必要时在可见 SSH 终端输入初始密码，绝不在聊天框输入。Agent 自主完成目标身份核验、密钥授权、配置、SSH/SCP 验收。已有设置复用。没有本机终端的聊天工具只能提供指导。
 
-已经有 Node.js/npm 且使用支持 skills CLI 的 Agent 时，可在本地 PowerShell 运行：
+也可将 [SKILL.md](skills/gpu-workstation-setup/SKILL.md) 和 [MANUAL.md](skills/gpu-workstation-setup/MANUAL.md) 的同一提交版本交给 Agent，并提供管理员参数卡。
 
-~~~powershell
-npx skills add 21claude/gpu-workstation-setup-skill --skill gpu-workstation-setup
-~~~
+## 日常接入
 
-选择实际客户端；安装后确认本地 SKILL.md 与 MANUAL.md 均在、版本一致。CLI 参考 https://github.com/vercel-labs/skills 。Harness 等客户端若未明确支持该安装器，不猜测 agent ID、不强行安装 Node.js，直接使用上面的自然语言指令。安装 Skill 不代表客户端软件已装或服务器已授权。
+以下别名和路径是示例，以管理员分配的值为准。
 
-- [执行入口 SKILL.md](skills/gpu-workstation-setup/SKILL.md)
-- [完整操作手册 MANUAL.md](skills/gpu-workstation-setup/MANUAL.md)
+> 请使用本机 Windows 原生 SSH 和已配置的个人密钥连接工作站，别名 7920-member01，进入 /srv/gpu-members/member01/workspace，实际验证身份、挂载、目录并阅读项目上下文，等待下一步指令。普通远程命令使用 ssh -o ClearAllForwardings=yes -o BatchMode=yes 7920-member01 "远程命令"。每次显式进入目标目录；写入前核验挂载。此次只读，不安装依赖、不启动训练、不使用 sudo、不操作他人文件。
 
-## 默认连接方式
+VS Code 用户保持 SSH config 的 `ClearAllForwardings no`，不要在 Remote-SSH 连接中添加清除转发参数：
 
-仅采用管理员授权的校园网地址直连 SSH。无需安装、登录或启动 Tailscale；已安装的客户端无需卸载。校园网 IP 可能由 DHCP 改变，校外连接不属于本版范围。双网卡/TUN 的路由由用户或管理员按现场环境配置，不默认修改。
+```powershell
+code --remote ssh-remote+7920-member01 /srv/gpu-members/member01/workspace
+```
 
-## 流程
+## 文档与验证
 
-管理员预配置 → 参数门禁 → 本机体检 → 校园网直连 → SSH → 远端个人目录核验 → VS Code → Conda/CUDA → MobaXterm/SFTP → 验收。
+- [Agent 执行入口](skills/gpu-workstation-setup/SKILL.md)
+- [轻量接入手册](skills/gpu-workstation-setup/MANUAL.md)
+- [管理员手册](admin/README.md)
+- [实测记录与限制](docs/VALIDATION_V1.6.md)
+- [V1.5 完整安装手册（历史提交）](https://github.com/21claude/gpu-workstation-setup-skill/blob/0620c04ae3f5276bd8e71e45e6719c2d6d34545a/skills/gpu-workstation-setup/MANUAL.md)
 
-预期主要人工节点为 校园网接入（如需登录）、首次公钥授权及主机指纹确认、MobaXterm GUI 配置；管理员预配置另计。客户端安装提权、密钥口令、GPU 使用许可或异常也可能需要人工处理。不承诺零人工干预。
-
-## 版本及隐私
-
-V1.3 根据 2026-12-07 一次真实接入的六项通过结果和 12 个问题修订，加入阻塞门禁、预期输出、失败处置及平台附录。V1.4 根据 2026-12-08 的实测改为校园网 SSH 直连，代理与 TUN 同时开启时已验证 TCP 和 SSH 成功；修复了数据盘重启后未挂载的问题，fstab 检查通过，实际再次重启尚未验证。V1.5 补全空白 Windows 安装、首次 SSH 配置、可恢复的分阶段执行、独立个人 Conda 环境、文件哈希往返及冷启动验收矩阵。原接入使用部分已安装的软件；V1.5 仍需全新 Windows 实机验收，不宣称全部客户端已实测。内部 Word 手册及原始复盘不公开，真实连接参数由管理员私下提供。公开仓库仅保留通用占位符。
-
-旧脚本版见 [archive/script-based-v0.1](../../tree/archive/script-based-v0.1)，不属于当前流程。
+两轮真实 Windows Harness 接入、原生 SSH/SCP、VS Code 及原版开户脚本已通过用户提供的终端报告验证。修订版脚本的 --check 与 --prompt 已在工作站通过；公开参数化模板、修订版完整新开户、完全无 OpenSSH 的 Windows、重启挂载及全面权限审计尚未实测。不可将这些待验收事项标记为通过。
